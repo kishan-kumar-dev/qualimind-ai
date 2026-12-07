@@ -154,21 +154,22 @@ function scenario(
       ) * 100,
     ) / 100;
 
-  const expectedPassed =
-    options.expectedPassed ??
-    (expectedScore >= 80 &&
-      !expectedCriteria.some((result) => {
-        const definition = REFERENCE_CRITERIA.find(
-          (criterion) => criterion.id === result.criterionId,
-        );
+  // Mandatory criteria must score at least 80
+  // AND have a VERIFIED verdict.
+  const mandatoryFailure = expectedCriteria.some((result) => {
+    const definition = REFERENCE_CRITERIA.find(
+      (criterion) => criterion.id === result.criterionId,
+    );
 
-        return (
-          definition?.mandatory &&
-          (result.score < 80 ||
-            result.verdict === "POTENTIAL_VIOLATION" ||
-            result.verdict === "CONTRADICTORY")
-        );
-      }));
+    return (
+      definition?.mandatory &&
+      (result.score < 80 || result.verdict !== "VERIFIED")
+    );
+  });
+
+  const calculatedPassed = expectedScore >= 80 && !mandatoryFailure;
+
+  const expectedPassed = options.expectedPassed ?? calculatedPassed;
 
   return {
     name,
@@ -1113,6 +1114,8 @@ export function validateReferenceDataset(
       );
     }
 
+    // Match calculateWeightedScore(): a mandatory criterion
+    // passes only with score >= 80 AND verdict === VERIFIED.
     const mandatoryFailure = item.expectedCriteria.some((result) => {
       const definition = REFERENCE_CRITERIA.find(
         (criterion) => criterion.id === result.criterionId,
@@ -1120,9 +1123,7 @@ export function validateReferenceDataset(
 
       return (
         definition?.mandatory &&
-        (result.score < 80 ||
-          result.verdict === "POTENTIAL_VIOLATION" ||
-          result.verdict === "CONTRADICTORY")
+        (result.score < 80 || result.verdict !== "VERIFIED")
       );
     });
 

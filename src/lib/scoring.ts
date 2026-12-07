@@ -1,4 +1,3 @@
-
 export type CriterionDefinition = {
   id: string;
   name: string;
@@ -73,9 +72,7 @@ function validateCriterion(criterion: CriterionDefinition): void {
   }
 
   if (typeof criterion.mandatory !== "boolean") {
-    throw new Error(
-      `Invalid mandatory setting for criterion ${criterion.id}.`,
-    );
+    throw new Error(`Invalid mandatory setting for criterion ${criterion.id}.`);
   }
 
   if (
@@ -92,10 +89,7 @@ function validateResult(result: CriterionResult): void {
     throw new Error("Invalid evaluation result.");
   }
 
-  if (
-    typeof result.criterionId !== "string" ||
-    !result.criterionId.trim()
-  ) {
+  if (typeof result.criterionId !== "string" || !result.criterionId.trim()) {
     throw new Error("Evaluation result has an invalid criterion ID.");
   }
 
@@ -107,10 +101,7 @@ function validateResult(result: CriterionResult): void {
     throw new Error(`Invalid score for ${result.criterionId}.`);
   }
 
-  if (
-    typeof result.explanation !== "string" ||
-    !result.explanation.trim()
-  ) {
+  if (typeof result.explanation !== "string" || !result.explanation.trim()) {
     throw new Error(`Missing explanation for ${result.criterionId}.`);
   }
 
@@ -124,9 +115,7 @@ function validateResult(result: CriterionResult): void {
   }
 
   if (
-    !VALID_VERDICTS.includes(
-      result.verdict as (typeof VALID_VERDICTS)[number],
-    )
+    !VALID_VERDICTS.includes(result.verdict as (typeof VALID_VERDICTS)[number])
   ) {
     throw new Error(`Invalid verdict for ${result.criterionId}.`);
   }
@@ -143,9 +132,7 @@ export function calculateWeightedScore(
   }
 
   if (criteria.length > MAX_CRITERIA) {
-    throw new Error(
-      `Maximum ${MAX_CRITERIA} evaluation criteria are allowed.`,
-    );
+    throw new Error(`Maximum ${MAX_CRITERIA} evaluation criteria are allowed.`);
   }
 
   // 2. Validate results and passing threshold.
@@ -180,10 +167,7 @@ export function calculateWeightedScore(
     0,
   );
 
-  if (
-    !Number.isFinite(totalWeight) ||
-    Math.abs(totalWeight - 100) > 0.001
-  ) {
+  if (!Number.isFinite(totalWeight) || Math.abs(totalWeight - 100) > 0.001) {
     throw new Error("Criterion weights must add up to 100.");
   }
 
@@ -194,24 +178,18 @@ export function calculateWeightedScore(
     validateResult(result);
 
     if (resultMap.has(result.criterionId)) {
-      throw new Error(
-        `Duplicate criterion result: ${result.criterionId}.`,
-      );
+      throw new Error(`Duplicate criterion result: ${result.criterionId}.`);
     }
 
     if (!criterionIds.has(result.criterionId)) {
-      throw new Error(
-        `Unknown criterion result: ${result.criterionId}.`,
-      );
+      throw new Error(`Unknown criterion result: ${result.criterionId}.`);
     }
 
     resultMap.set(result.criterionId, result);
   }
 
   if (resultMap.size !== criteria.length) {
-    throw new Error(
-      "AI did not return exactly one result per criterion.",
-    );
+    throw new Error("AI did not return exactly one result per criterion.");
   }
 
   // 6. Calculate deterministic weighted score and mandatory checks.
@@ -229,23 +207,21 @@ export function calculateWeightedScore(
       throw new Error(`Missing result for ${criterion.id}.`);
     }
 
-    const contribution =
-      result.score * (criterion.weight / 100);
+    const contribution = result.score * (criterion.weight / 100);
 
     weightedTotal += contribution;
 
     let mandatoryPassed = true;
 
     if (criterion.mandatory) {
-      const hasComplianceViolation =
-        result.verdict === "POTENTIAL_VIOLATION" ||
-        result.verdict === "CONTRADICTORY";
+      const hasInsufficientScore = result.score < MANDATORY_PASSING_SCORE;
 
-      const hasInsufficientScore =
-        result.score < MANDATORY_PASSING_SCORE;
+      // Mandatory criteria must have a verified result.
+      // Unsupported, contradictory, potential violations,
+      // and insufficient evidence cannot pass.
+      const hasUnverifiedResult = result.verdict !== "VERIFIED";
 
-      mandatoryPassed =
-        !hasComplianceViolation && !hasInsufficientScore;
+      mandatoryPassed = !hasInsufficientScore && !hasUnverifiedResult;
 
       if (!mandatoryPassed) {
         mandatoryCriteriaPassed = false;
@@ -268,9 +244,7 @@ export function calculateWeightedScore(
   const score = roundToTwo(weightedTotal);
 
   const passed =
-    score >= passingScore &&
-    mandatoryCriteriaPassed &&
-    violations.length === 0;
+    score >= passingScore && mandatoryCriteriaPassed && violations.length === 0;
 
   return {
     score,

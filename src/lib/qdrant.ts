@@ -2,7 +2,6 @@ import { QdrantClient } from "@qdrant/js-client-rest";
 import { EMBEDDING_DIMENSIONS } from "@/lib/embeddings";
 
 const url = process.env.QDRANT_URL || "http://localhost:6333";
-
 const apiKey = process.env.QDRANT_API_KEY || undefined;
 
 export const COLLECTION =
@@ -30,7 +29,41 @@ export async function checkQdrantHealth(): Promise<boolean> {
 }
 
 /**
- * Ensures that the knowledge collection exists.
+ * Ensures the organizationId keyword index exists.
+ * This is required for tenant-filtered vector queries.
+ */
+async function ensureOrganizationPayloadIndex(): Promise<void> {
+  const collectionInfo = await qdrant.getCollection(COLLECTION);
+
+  const payloadSchema = collectionInfo.payload_schema ?? {};
+
+  const organizationIndex = payloadSchema["organizationId"];
+
+  // Reuse an existing keyword index.
+  if (
+    organizationIndex &&
+    typeof organizationIndex === "object" &&
+    "data_type" in organizationIndex &&
+    organizationIndex.data_type === "keyword"
+  ) {
+    return;
+  }
+
+  // Create the index on an existing collection too.
+  // This does not delete or recreate existing vectors.
+  await qdrant.createPayloadIndex(COLLECTION, {
+    field_name: "organizationId",
+    field_schema: "keyword",
+    wait: true,
+  });
+
+  console.info(`Qdrant payload index created: ${COLLECTION}.organizationId`);
+}
+
+/**
+ * Ensures that the knowledge collection and its required
+ * tenant-isolation payload index exist.
+ *
  * Safe against concurrent initialization within this process.
  */
 export async function ensureKnowledgeCollection(): Promise<void> {
@@ -63,6 +96,9 @@ export async function ensureKnowledgeCollection(): Promise<void> {
 
         console.info(`Qdrant collection created: ${COLLECTION}`);
       }
+
+      // Important: run this for existing AND newly created collections.
+      await ensureOrganizationPayloadIndex();
     } catch (error) {
       initializationPromise = null;
 

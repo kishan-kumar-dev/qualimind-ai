@@ -1,4 +1,3 @@
-
 # Dependencies
 node_modules/
 .pnp/
@@ -15,11 +14,15 @@ dist/
 
 # Environment variables and secrets
 .env
-.env.local
-.env.development.local
-.env.test.local
-.env.production.local
+.env.*
 !.env.example
+
+# SSL certificates and private keys
+certs/
+*.pem
+*.key
+*.p12
+*.pfx
 
 # Logs
 logs/

@@ -6,7 +6,10 @@ import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth";
 import { generateEmbedding } from "@/lib/embeddings";
 import { ensureKnowledgeCollection, qdrant, COLLECTION } from "@/lib/qdrant";
-import { runGeminiEvaluation } from "@/lib/gemini-evaluator";
+import {
+  runGeminiEvaluation,
+  GeminiQuotaExceededError,
+} from "@/lib/gemini-evaluator";
 import { calculateWeightedScore } from "@/lib/scoring";
 import { DEFAULT_CRITERIA } from "@/lib/default-criteria";
 import { DEFAULT_SYSTEM_PROMPT } from "@/lib/default-prompt";
@@ -581,6 +584,19 @@ export async function POST(request: NextRequest, context: RouteContext) {
       } catch (updateError) {
         console.error("[EVALUATION_STATUS_UPDATE_ERROR]", updateError);
       }
+    }
+
+    // 20. Return a specific response for Gemini daily quota exhaustion.
+    if (error instanceof GeminiQuotaExceededError) {
+      return NextResponse.json(
+        {
+          error: "Gemini daily quota exhausted.",
+          code: error.code,
+          message:
+            "The Gemini API daily request quota has been reached. Please try again after the quota resets or check your Google AI Studio billing and quota limits.",
+        },
+        { status: 429 },
+      );
     }
 
     const message =

@@ -72,10 +72,14 @@ function normalizeMessages(value: unknown): unknown[] {
 
       const item = message as Record<string, unknown>;
 
+      const timestamp = normalizeDate(
+        item.timestamp ?? item.createdAt ?? item.time,
+      );
+
       return {
         speaker: getString(item.speaker, item.role, item.sender, item.from),
         text: getString(item.text, item.content, item.message),
-        timestamp: normalizeDate(item.timestamp ?? item.createdAt ?? item.time),
+        ...(timestamp ? { timestamp } : {}),
       };
     });
   }
@@ -106,7 +110,47 @@ function normalizeMessages(value: unknown): unknown[] {
 }
 
 function normalizeRecord(record: Record<string, unknown>) {
-  const durationValue = record.durationSec ?? record.duration;
+  const customerMessage = getString(
+    record.customer_message,
+    record.customerMessage,
+    record.customer_message_text,
+  );
+
+  const agentMessage = getString(
+    record.agent_response,
+    record.agentResponse,
+    record.agent_message,
+    record.agentMessage,
+  );
+
+  const messageTimestamp = normalizeDate(
+    record.message_timestamp ?? record.messageTimestamp ?? record.timestamp,
+  );
+
+  const columnMessages = [
+    ...(customerMessage
+      ? [
+          {
+            speaker: "Customer",
+            text: customerMessage,
+            ...(messageTimestamp ? { timestamp: messageTimestamp } : {}),
+          },
+        ]
+      : []),
+
+    ...(agentMessage
+      ? [
+          {
+            speaker: "Agent",
+            text: agentMessage,
+            ...(messageTimestamp ? { timestamp: messageTimestamp } : {}),
+          },
+        ]
+      : []),
+  ];
+
+  const durationValue =
+    record.durationSec ?? record.duration_sec ?? record.duration;
 
   const durationSec =
     durationValue === undefined || durationValue === ""
@@ -114,25 +158,52 @@ function normalizeRecord(record: Record<string, unknown>) {
       : Number(durationValue);
 
   return {
-    externalId: getString(record.externalId, record.id, record.conversationId),
+    externalId: getString(
+      record.externalId,
+      record.external_id,
+      record.id,
+      record.conversationId,
+      record.conversation_id,
+    ),
+
     subject: getString(record.subject, record.title, record.topic),
+
     channel: normalizeChannel(record.channel),
-    agentName: getString(record.agentName, record.agent, record.supportAgent),
+
+    agentName: getString(
+      record.agentName,
+      record.agent_name,
+      record.agent,
+      record.supportAgent,
+      record.support_agent,
+    ),
+
     customerName: getString(
       record.customerName,
+      record.customer_name,
       record.customer,
       record.clientName,
+      record.client_name,
     ),
+
     startedAt: normalizeDate(
       record.startedAt ??
+        record.started_at ??
         record.startTime ??
+        record.start_time ??
         record.timestamp ??
-        record.createdAt,
+        record.createdAt ??
+        record.created_at,
     ),
+
     durationSec,
-    messages: normalizeMessages(
-      record.messages ?? record.transcript ?? record.conversation,
-    ),
+
+    messages:
+      columnMessages.length > 0
+        ? columnMessages
+        : normalizeMessages(
+            record.messages ?? record.transcript ?? record.conversation,
+          ),
   };
 }
 
@@ -167,9 +238,7 @@ export function parseConversationFile(
     throw new Error("Uploaded file exceeds the 5 MB limit.");
   }
 
-  const extension = filename.toLowerCase().endsWith(".json.txt")
-    ? "json"
-    : filename.split(".").pop()?.toLowerCase();
+  const extension = filename.split(".").pop()?.toLowerCase();
 
   let records: unknown[];
 
@@ -197,7 +266,7 @@ export function parseConversationFile(
         trim: true,
         bom: true,
         relax_column_count: false,
-      });
+      }) as unknown[];
     } else if (extension === "txt") {
       records = [parseTextFile(filename, content)];
     } else {
