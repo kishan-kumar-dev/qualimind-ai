@@ -1,0 +1,342 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+// ==========================================
+// ORGANIZATION
+// ==========================================
+
+model Organization {
+  id        String   @id @default(cuid())
+  name      String
+  slug      String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users              User[]
+  conversations      Conversation[]
+  knowledgeDocuments KnowledgeDocument[]
+  knowledgeChunks    KnowledgeChunk[]
+  criteriaConfigs    QualityCriteriaConfig[]
+  promptVersions     PromptVersion[]
+  evaluations        Evaluation[]
+}
+
+// ==========================================
+// USERS AND ROLES
+// ==========================================
+
+model User {
+  id             String   @id @default(cuid())
+  name           String
+  email          String   @unique
+  password       String
+  role           UserRole @default(SUPPORT_AGENT)
+  organizationId String
+  createdAt      DateTime @default(now())
+
+  organization   Organization  @relation(fields: [organizationId], references: [id])
+  createdReviews HumanReview[]
+  evaluations    Evaluation[]
+
+  @@index([organizationId])
+}
+
+enum UserRole {
+  SUPER_ADMIN
+  ORG_ADMIN
+  QUALITY_MANAGER
+  REVIEWER
+  SUPPORT_AGENT
+}
+
+// ==========================================
+// CONVERSATIONS
+// ==========================================
+
+model Conversation {
+  id             String              @id @default(cuid())
+  externalId     String?
+  subject        String?
+  channel        ConversationChannel
+  status         ConversationStatus  @default(PENDING)
+  agentName      String?
+  customerName   String?
+  startedAt      DateTime?
+  durationSec    Int?
+  messages       Json
+  sourceFile     String?
+  organizationId String
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  evaluations  Evaluation[]
+
+  @@unique([organizationId, externalId])
+  @@index([organizationId, createdAt])
+  @@index([organizationId, status])
+  @@index([organizationId, channel])
+}
+
+enum ConversationChannel {
+  CHAT
+  EMAIL
+  CALL
+}
+
+enum ConversationStatus {
+  PENDING
+  PROCESSING
+  EVALUATED
+  REVIEWED
+  FAILED
+}
+
+// ==========================================
+// KNOWLEDGE BASE
+// ==========================================
+
+model KnowledgeDocument {
+  id             String          @id @default(cuid())
+  title          String
+  filename       String
+  status         KnowledgeStatus @default(PROCESSING)
+  chunkCount     Int             @default(0)
+  organizationId String
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  organization Organization     @relation(fields: [organizationId], references: [id])
+  chunks       KnowledgeChunk[]
+
+  @@index([organizationId, createdAt])
+  @@index([organizationId, status])
+}
+
+model KnowledgeChunk {
+  id             String   @id @default(cuid())
+  content        String   @db.LongText
+  chunkIndex     Int
+  qdrantPointId  String   @unique
+  documentId     String
+  organizationId String
+  createdAt      DateTime @default(now())
+
+  document     KnowledgeDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  organization Organization      @relation(fields: [organizationId], references: [id])
+
+  @@unique([documentId, chunkIndex])
+  @@index([organizationId])
+}
+
+enum KnowledgeStatus {
+  PROCESSING
+  READY
+  FAILED
+}
+
+// ==========================================
+// QUALITY CRITERIA CONFIGURATION
+// ==========================================
+
+model QualityCriteriaConfig {
+  id             String   @id @default(cuid())
+  name           String
+  version        Int      @default(1)
+  isActive       Boolean  @default(false)
+  criteria       Json
+  passingScore   Float    @default(80)
+  organizationId String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+
+  @@unique([organizationId, name, version])
+  @@index([organizationId, isActive])
+}
+
+// ==========================================
+// AI PROMPT VERSIONING
+// ==========================================
+
+model PromptVersion {
+  id             String   @id @default(cuid())
+  version        Int
+  name           String
+  systemPrompt   String   @db.LongText
+  isActive       Boolean  @default(false)
+  organizationId String
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+
+  @@unique([organizationId, version])
+  @@index([organizationId, isActive])
+}
+
+// ==========================================
+// AI EVALUATIONS
+// ==========================================
+
+model Evaluation {
+  id               String           @id @default(cuid())
+  status           EvaluationStatus @default(COMPLETED)
+  overallScore     Float
+  passed           Boolean
+  summary          String           @db.LongText
+  results          Json
+  criteriaSnapshot Json
+  policyViolations Json
+  evidenceSnapshot Json
+  modelId          String
+  promptVersion    Int
+  criteriaVersion  Int
+  inputTokens      Int              @default(0)
+  outputTokens     Int              @default(0)
+  estimatedCostUsd Float?
+  latencyMs        Int              @default(0)
+  errorMessage     String?          @db.LongText
+  organizationId   String
+  conversationId   String
+  createdById      String
+  createdAt        DateTime         @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  conversation Conversation @relation(fields: [conversationId], references: [id])
+  createdBy    User         @relation(fields: [createdById], references: [id])
+  humanReview  HumanReview?
+
+  @@index([organizationId, createdAt])
+  @@index([organizationId, status])
+  @@index([conversationId])
+}
+
+enum EvaluationStatus {
+  COMPLETED
+  FAILED
+}
+
+// ==========================================
+// HUMAN REVIEW
+// ==========================================
+
+model HumanReview {
+  id           String   @id @default(cuid())
+  evaluationId String   @unique
+  reviewerId   String
+  finalScore   Float
+  decision     String
+  notes        String?  @db.LongText
+  corrections  Json?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  evaluation Evaluation @relation(fields: [evaluationId], references: [id])
+  reviewer   User       @relation(fields: [reviewerId], references: [id])
+
+  @@index([reviewerId, createdAt])
+}
+
+
+
+enum EvaluationStatus {
+  COMPLETED
+  FAILED
+}
+
+enum EvidenceVerdict {
+  VERIFIED
+  UNSUPPORTED
+  CONTRADICTORY
+  POTENTIAL_VIOLATION
+  INSUFFICIENT_EVIDENCE
+}
+
+model QualityCriteriaConfig {
+  id             String   @id @default(cuid())
+  name           String
+  version        Int
+  isActive       Boolean  @default(false)
+  criteria       Json
+  passingScore   Float    @default(80)
+  organizationId String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+
+  @@unique([organizationId, version])
+  @@index([organizationId, isActive])
+}
+
+model PromptVersion {
+  id             String   @id @default(cuid())
+  version        Int
+  name           String
+  systemPrompt   String   @db.LongText
+  isActive       Boolean  @default(false)
+  organizationId String
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+
+  @@unique([organizationId, version])
+  @@index([organizationId, isActive])
+}
+
+model Evaluation {
+  id                   String           @id @default(cuid())
+  status               EvaluationStatus @default(COMPLETED)
+  overallScore         Float
+  passed               Boolean
+  summary              String           @db.LongText
+  results              Json
+  criteriaSnapshot     Json
+  policyViolations     Json
+  evidenceSnapshot     Json
+  modelId              String
+  promptVersion        Int
+  criteriaVersion      Int
+  inputTokens          Int              @default(0)
+  outputTokens         Int              @default(0)
+  estimatedCostUsd     Float            @default(0)
+  latencyMs            Int
+  errorMessage         String?          @db.LongText
+  organizationId       String
+  conversationId       String
+  createdById          String
+  createdAt            DateTime         @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  conversation Conversation @relation(fields: [conversationId], references: [id])
+  createdBy User @relation(fields: [createdById], references: [id])
+  humanReview HumanReview?
+
+  @@index([organizationId, createdAt])
+  @@index([organizationId, conversationId])
+  @@index([organizationId, status])
+}
+
+model HumanReview {
+  id             String   @id @default(cuid())
+  evaluationId   String   @unique
+  reviewerId     String
+  finalScore     Float
+  decision       String
+  notes          String?  @db.LongText
+  corrections    Json
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  evaluation Evaluation @relation(fields: [evaluationId], references: [id])
+  reviewer User @relation(fields: [reviewerId], references: [id])
+
+  @@index([reviewerId, createdAt])
+}

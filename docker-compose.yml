@@ -1,0 +1,71 @@
+
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: qualimind-mysql
+    restart: unless-stopped
+
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rootpassword123}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-qualimind}
+      MYSQL_USER: ${MYSQL_USER:-qualimind_user}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-qualimind_password123}
+
+    ports:
+      - "3306:3306"
+
+    volumes:
+      - mysql_data:/var/lib/mysql
+
+    healthcheck:
+      test:
+        - CMD
+        - mysqladmin
+        - ping
+        - -h
+        - 127.0.0.1
+        - -uroot
+        - -p${MYSQL_ROOT_PASSWORD:-rootpassword123}
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+    networks:
+      - qualimind-network
+
+  qdrant:
+    image: qdrant/qdrant:latest
+    container_name: qualimind-qdrant
+    restart: unless-stopped
+
+    ports:
+      - "6333:6333"
+      - "6334:6334"
+
+    volumes:
+      - qdrant_data:/qdrant/storage
+
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - bash -c '</dev/tcp/127.0.0.1/6333'
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+    networks:
+      - qualimind-network
+
+volumes:
+  mysql_data:
+    name: qualimind_mysql_data
+
+  qdrant_data:
+    name: qualimind_qdrant_data
+
+networks:
+  qualimind-network:
+    name: qualimind-network
+    driver: bridge
