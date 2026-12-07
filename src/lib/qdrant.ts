@@ -3,11 +3,14 @@ import { EMBEDDING_DIMENSIONS } from "@/lib/embeddings";
 
 const url = process.env.QDRANT_URL || "http://localhost:6333";
 
+const apiKey = process.env.QDRANT_API_KEY || undefined;
+
 export const COLLECTION =
   process.env.QDRANT_COLLECTION || "qualimind_knowledge";
 
 export const qdrant = new QdrantClient({
   url,
+  apiKey,
   timeout: 10000,
 });
 
